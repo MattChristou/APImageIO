@@ -8,10 +8,10 @@
 #include <lwserver.h>
 #include <lwimageio.h>
 #include <lwhost.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "pngbridge.h"
+#include "ap_send.h"
 #include "ap_report.h"
 
 XCALL_(int)
@@ -19,9 +19,7 @@ PngLoader(int version, GlobalFunc *global, void *vlocal, void *serverData)
 {
     LWImageLoaderLocal *local = (LWImageLoaderLocal *)vlocal;
     PngImage img;
-    LWImageProtocolID proto;
     char err[256];
-    int x, y, aborted = 0;
 
     (void)serverData;
 
@@ -43,43 +41,8 @@ PngLoader(int version, GlobalFunc *global, void *vlocal, void *serverData)
         return AFUNC_OK;
     }
 
-    proto = local->begin(local->priv_data,
-                         img.has_alpha ? LWIMTYP_RGBAFP : LWIMTYP_RGBFP);
-    if (!proto) {
-        pngbridge_free(&img);
-        local->result = IPSTAT_FAILED;
-        return AFUNC_OK;
-    }
-
-    LWIP_SETSIZE(proto, img.width, img.height);
-
-    if (img.has_alpha) {
-        LWPixelRGBAFP *row = (LWPixelRGBAFP *)malloc((size_t)img.width * sizeof(LWPixelRGBAFP));
-        if (!row) aborted = 1;
-        for (y = 0; !aborted && y < img.height; y++) {
-            const float *src = img.rgba + (size_t)y * img.width * 4;
-            for (x = 0; x < img.width; x++) {
-                row[x].r = src[x * 4 + 0]; row[x].g = src[x * 4 + 1];
-                row[x].b = src[x * 4 + 2]; row[x].a = src[x * 4 + 3];
-            }
-            if (LWIP_SENDLINE(proto, y, row)) aborted = 1;
-        }
-        if (row) free(row);
-    } else {
-        LWPixelRGBFP *row = (LWPixelRGBFP *)malloc((size_t)img.width * sizeof(LWPixelRGBFP));
-        if (!row) aborted = 1;
-        for (y = 0; !aborted && y < img.height; y++) {
-            const float *src = img.rgba + (size_t)y * img.width * 4;
-            for (x = 0; x < img.width; x++) {
-                row[x].r = src[x * 4 + 0]; row[x].g = src[x * 4 + 1]; row[x].b = src[x * 4 + 2];
-            }
-            if (LWIP_SENDLINE(proto, y, row)) aborted = 1;
-        }
-        if (row) free(row);
-    }
-
-    local->result = LWIP_DONE(proto, aborted ? IPSTAT_FAILED : IPSTAT_OK);
-    local->done(local->priv_data, proto);
+    ap_send_rgba(local, img.rgba, 1,
+                 img.width, img.height, img.has_alpha);
     pngbridge_free(&img);
     return AFUNC_OK;
 }

@@ -33,7 +33,7 @@ WARN="-Wall -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable \
       -Wno-missing-braces -Wno-pointer-sign"
 
 C_SRC="src/apimageio_module.c src/ap_prefs.c src/ap_report.c src/load_image_cmd.c
-       third_party/apprefs/apprefs.c src/exr_loader.c src/webp_loader.c src/webp_saver.c
+       third_party/apprefs/apprefs.c third_party/lwf/src/lwf_imageio.c src/exr_loader.c src/webp_loader.c src/webp_saver.c
        src/webpbridge.c src/avif_loader.c src/avif_saver.c src/avifbridge.c src/svg_loader.c
        src/png_loader.c src/pngbridge.c src/kra_loader.c src/krabridge.c src/oiio_loader.c
        src/oiio_saver.c src/exr_session.c src/exr_multilayer.c src/crypto_encode.c
@@ -47,7 +47,7 @@ build_arch() {
     obj="$OUT/obj-$arch"
     [ -d "$inst/lib" ] || { echo "ERROR: no vcpkg install at $inst"; exit 1; }
     rm -rf "$obj"; mkdir -p "$obj"
-    inc="-Isdk/include -Ithird_party/apprefs -Isrc -I$inst/include -I$inst/include/OpenEXR -I$inst/include/Imath"
+    inc="-Isdk/include -Ithird_party/apprefs -Ithird_party/lwf/include -Isrc -I$inst/include -I$inst/include/OpenEXR -I$inst/include/Imath"
     common="-arch $arch $MIN -O2 -fPIC -fvisibility=hidden $DEFS $inc $WARN"
 
     echo "== Compiling ($arch)"

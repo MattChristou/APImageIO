@@ -1,0 +1,3 @@
+lwf_imageio.h / lwf_imageio.c vendored from Lightywave_Framework
+(https://github.com/MattChristou/Lightywave_Framework)
+commit 1d78062, paths include/lwf/ and src/. Edit upstream, then re-copy here.

@@ -20,65 +20,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "lwf/lwf_imageio.h"
 #include "oiiobridge.h"
 #include "ap_prefs.h"
+#include "ap_report.h"
 #include "exr_session.h"       /* shared per-render EXR compression override */
 
-typedef struct st_OiioSaveCtx {
-    int     w, h;
-    float  *rgba;       /* w*h*4 float, RGBA */
-    int     result;
-} OiioSaveCtx;
-
-static void osSetSize(void *priv, int w, int h)
+/* Take LightWave's float RGBA picture (free it with lwf_image_free). Sets and
+ * returns local->result. Shared by every OIIO saver. Also applies the engine
+ * prefs (thread count, cache). */
+static int oiio_receive(GlobalFunc *global, LWImageSaverLocal *local, LWFImage *img)
 {
-    OiioSaveCtx *c = (OiioSaveCtx *)priv;
-    c->w = w; c->h = h;
-    c->rgba = (float *)malloc((size_t)w * h * 4 * sizeof(float));
-    if (!c->rgba) c->result = IPSTAT_FAILED;
-}
-
-static int osSetParam(void *priv, LWImageParam p, const char *v)
-{
-    (void)priv; (void)p; (void)v;
-    return 0;
-}
-
-static void osSetMap(void *priv, int i, const unsigned char rgb[3])
-{
-    (void)priv; (void)i; (void)rgb;
-}
-
-static int osSendLine(void *priv, int y, const LWPixelID data)
-{
-    OiioSaveCtx *c = (OiioSaveCtx *)priv;
-    const LWPixelRGBAFP *px = (const LWPixelRGBAFP *)data;
-    float *dst;
-    int x;
-
-    if (!c->rgba || y < 0 || y >= c->h) return 0;
-    dst = c->rgba + (size_t)y * c->w * 4;
-    for (x = 0; x < c->w; x++) {
-        dst[x * 4 + 0] = px[x].r;
-        dst[x * 4 + 1] = px[x].g;
-        dst[x * 4 + 2] = px[x].b;
-        dst[x * 4 + 3] = px[x].a;
-    }
-    return 0;
-}
-
-static int osDone(void *priv, int err)
-{
-    OiioSaveCtx *c = (OiioSaveCtx *)priv;
-    if (err != IPSTAT_OK) c->result = err;
-    return c->result;
-}
-
-/* Stream LightWave's float RGBA buffer into ctx (ctx->rgba/w/h/result). Shared
- * by every OIIO saver. Also applies the engine prefs (thread count, cache). */
-static void oiio_gather(GlobalFunc *global, LWImageSaverLocal *local, OiioSaveCtx *ctx)
-{
-    LWImageProtocol ip;
     APImageIOPrefs prefs;
     OiioConfig cfg;
 
@@ -91,36 +43,24 @@ static void oiio_gather(GlobalFunc *global, LWImageSaverLocal *local, OiioSaveCt
     cfg.raw_highlight_mode = prefs.raw_highlight_mode;
     oiiobridge_configure(&cfg);
 
-    memset(ctx, 0, sizeof(*ctx));
-    ctx->result = IPSTAT_OK;
-
-    ip.type      = LWIMTYP_RGBAFP;   /* full-precision float buffer */
-    ip.priv_data = ctx;
-    ip.done      = osDone;
-    ip.setSize   = osSetSize;
-    ip.setParam  = osSetParam;
-    ip.sendLine  = osSendLine;
-    ip.setMap    = osSetMap;
-
-    local->sendData(local->priv_data, &ip, 0);
-    if (!ctx->rgba) ctx->result = IPSTAT_FAILED;
+    return lwf_image_receive(local, 4, 1, img);
 }
 
-/* nchan = 3 (RGB) or 4 (RGBA); bitdepth = 8/16/32 (32 = float). */
-static int oiio_save_impl(GlobalFunc *global, LWImageSaverLocal *local, int nchan, int bitdepth)
+/* nchan = 3 (RGB) or 4 (RGBA); bitdepth = 8/16/32 (32 = float). `format` names
+ * the saver in an error message. */
+static int oiio_save_impl(GlobalFunc *global, LWImageSaverLocal *local, const char *format,
+                          int nchan, int bitdepth)
 {
-    OiioSaveCtx ctx;
-    char errbuf[256];
+    LWFImage img;
+    char err[256] = "";
 
-    oiio_gather(global, local, &ctx);
-    if (ctx.result == IPSTAT_OK && ctx.rgba) {
-        if (!oiiobridge_save(local->filename, ctx.rgba, ctx.w, ctx.h,
-                             nchan, bitdepth, errbuf, sizeof(errbuf)))
-            ctx.result = IPSTAT_FAILED;
+    if (oiio_receive(global, local, &img) != IPSTAT_OK) return AFUNC_OK;
+    if (!oiiobridge_save(local->filename, img.pixels, img.width, img.height,
+                         nchan, bitdepth, err, sizeof(err))) {
+        ap_report_save_error(global, format, local->filename, err);
+        local->result = IPSTAT_FAILED;
     }
-
-    if (ctx.rgba) free(ctx.rgba);
-    local->result = ctx.result;
+    lwf_image_free(&img);
     return AFUNC_OK;
 }
 
@@ -129,7 +69,7 @@ OiioSaverTiff16(int version, GlobalFunc *global, void *vlocal, void *serverData)
 {
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 4, 16);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "TIFF", 4, 16);
 }
 
 XCALL_(int)
@@ -137,7 +77,7 @@ OiioSaverTiffFloat(int version, GlobalFunc *global, void *vlocal, void *serverDa
 {
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 4, 32);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "TIFF", 4, 32);
 }
 
 XCALL_(int)
@@ -146,7 +86,7 @@ OiioSaverDpx(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* DPX is an RGB film format; 16-bit on disk. */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 3, 16);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "DPX", 3, 16);
 }
 
 XCALL_(int)
@@ -155,7 +95,7 @@ OiioSaverHdr(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* Radiance RGBE: float in, RGB only (no alpha). */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 3, 32);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "HDR", 3, 32);
 }
 
 XCALL_(int)
@@ -164,7 +104,7 @@ OiioSaverFits(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* FITS: scientific float, RGB. */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 3, 32);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "FITS", 3, 32);
 }
 
 XCALL_(int)
@@ -173,7 +113,7 @@ OiioSaverIco(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* Windows icon: 8-bit RGBA. */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 4, 8);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "ICO", 4, 8);
 }
 
 XCALL_(int)
@@ -182,7 +122,7 @@ OiioSaverIff(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* Maya IFF: 8-bit RGBA. */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 4, 8);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "IFF", 4, 8);
 }
 
 XCALL_(int)
@@ -191,7 +131,7 @@ OiioSaverPnm(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* PNM/PPM: 8-bit RGB. */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 3, 8);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "PNM", 3, 8);
 }
 
 XCALL_(int)
@@ -200,7 +140,7 @@ OiioSaverZfile(int version, GlobalFunc *global, void *vlocal, void *serverData)
     (void)serverData;
     if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
     /* Zfile: float (depth-oriented format; written from the float buffer). */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, 4, 32);
+    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "Zfile", 4, 32);
 }
 
 /* OpenEXR saver: RGBA half/float with a chosen compression. Compression comes
@@ -211,9 +151,9 @@ XCALL_(int)
 OiioSaverExr(int version, GlobalFunc *global, void *vlocal, void *serverData)
 {
     LWImageSaverLocal *local = (LWImageSaverLocal *)vlocal;
-    OiioSaveCtx    ctx;
+    LWFImage       img;
     APImageIOPrefs prefs;
-    char errbuf[256];
+    char err[256] = "";
     char comp[32];
     (void)serverData;
 
@@ -227,16 +167,16 @@ OiioSaverExr(int version, GlobalFunc *global, void *vlocal, void *serverData)
     }
     comp[sizeof comp - 1] = '\0';
 
-    oiio_gather(global, local, &ctx);
-    if (ctx.result == IPSTAT_OK && ctx.rgba) {
+    if (oiio_receive(global, local, &img) != IPSTAT_OK) return AFUNC_OK;
+    {
         int half = (ap_exr_half() >= 0) ? ap_exr_half() : prefs.exr_half;  /* override > pref */
-        if (!oiiobridge_save_exr(local->filename, ctx.rgba, ctx.w, ctx.h,
-                                 4, half, comp, errbuf, sizeof(errbuf)))
-            ctx.result = IPSTAT_FAILED;
+        if (!oiiobridge_save_exr(local->filename, img.pixels, img.width, img.height,
+                                 4, half, comp, err, sizeof(err))) {
+            ap_report_save_error(global, "OpenEXR", local->filename, err);
+            local->result = IPSTAT_FAILED;
+        }
     }
-
-    if (ctx.rgba) free(ctx.rgba);
-    local->result = ctx.result;
+    lwf_image_free(&img);
     return AFUNC_OK;
 }
 

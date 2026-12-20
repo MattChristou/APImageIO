@@ -19,6 +19,14 @@ All notable changes to APImageIO are recorded here.
   last-resort output folder is `$TMPDIR` there.
 - The LightWave SDK headers (`sdk/include`) and `apprefs` (`third_party/apprefs`,
   from AP_Shared) are vendored, so a clean checkout builds without sibling folders.
+- The LightWave side of every loader and saver now comes from Lightywave_Framework
+  (`lwf_imageio`, vendored in `third_party/lwf`) instead of a copy in each file. Driven by a
+  stand-in host, the old and new builds gave the same pixels for all loaders and savers.
+  Checked in Layout on Windows 2026-12-20.
+
+### Fixed
+- **TIFF, DPX, HDR, FITS, ICO, IFF, PNM, Zfile and OpenEXR savers say why a save failed**, for
+  example "TIFF: can't save shot.tif - Could not open ...". They failed without a message. Checked in Layout.
 
 ## [0.4.0-beta.1] - 2026-10-12
 
