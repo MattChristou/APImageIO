@@ -8,6 +8,6 @@
 #ifndef APIMAGEIO_VERSION_H
 #define APIMAGEIO_VERSION_H
 
-#define APIMAGEIO_VERSION "0.4.0-beta.1"
+#define APIMAGEIO_VERSION "0.5.0-beta.1"
 
 #endif /* APIMAGEIO_VERSION_H */

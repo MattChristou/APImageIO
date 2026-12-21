@@ -4,9 +4,13 @@ All notable changes to APImageIO are recorded here.
 
 ## [Unreleased]
 
+## [0.5.0-beta.1] - 2026-12-21
+
+Second beta-tester package (`make_dist.ps1` → `dist\APImageIO_0.5.0-beta.1.zip`, Windows only).
+
 ### Added
-- **Update checker record.** The plugin exports `lwf_plugin_info()` (`lwf_version.h`) with its catalogue id `APImageIO` and version `0.4.0-beta.1`, also readable from the file without loading it. The macOS build exports it too and fails if it is missing.
-- **macOS build (in progress, `mac-port` branch).** `build_mac.sh` makes a universal
+- **Update checker record.** The plugin exports `lwf_plugin_info()` (`lwf_version.h`) with its catalogue id `APImageIO` and version, also readable from the file without loading it. The macOS build exports it too and fails if it is missing.
+- **macOS build (not yet released).** `build_mac.sh` makes a universal
   (arm64 + x86_64) `APImageIO.plugin` against static vcpkg dependencies pinned to the
   same baseline as the Windows build (`mac/vcpkg.json`, `mac/triplets/`, macOS 11+).
   Only `_mod_descrip` is exported, so the bundled OIIO/OCIO/OpenEXR stay private.

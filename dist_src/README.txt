@@ -1,4 +1,4 @@
-APIMAGEIO for LightWave 3D  -  version 0.4.0-beta.1
+APIMAGEIO for LightWave 3D  -  version 0.5.0-beta.1
 ====================================================
 
 Thanks for testing! APImageIO teaches LightWave to read and write image
