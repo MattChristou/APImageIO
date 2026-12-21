@@ -22,11 +22,11 @@ using namespace OIIO;
 
 /* Extensions we want OIIO to own: the formats our dedicated loaders and LW's
    built-ins don't handle (or handle worse). Deliberately NOT: exr/webp/avif/
-   png/svg (ours) or jpg/tga/bmp/gif (LW built-in / APAnimIO). */
+   png/svg/jxl (ours) or jpg/tga/bmp/gif (LW built-in / APAnimIO). */
 static int ext_in_allowlist(const char *filename)
 {
     static const char *exts[] = {
-        "tif","tiff","dpx","cin","psd","hdr","jp2","j2k","j2c","jxl",
+        "tif","tiff","dpx","cin","psd","hdr","jp2","j2k","j2c",
         "dds","sgi","rla","pic","tx","tex",
         /* native OIIO plugins (no extra deps): FITS / ICO / IFF / PNM / Zfile */
         "fits","fit","fts","ico","iff","pnm","ppm","pgm","pbm","zfile",

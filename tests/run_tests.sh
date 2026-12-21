@@ -22,7 +22,7 @@ python3 mk_exr.py || exit 91
 mkdir -p build/obj
 FLAGS="-O2 -mmacosx-version-min=11.0 -I$SRC -I$INST/include -I$INST/include/OpenEXR -I$INST/include/Imath -w"
 {
-    for f in qa_harness.c $SRC/krabridge.c $SRC/crypto_encode.c $SRC/exr_session.c; do
+    for f in qa_harness.c $SRC/krabridge.c $SRC/crypto_encode.c $SRC/exr_session.c $SRC/jxlbridge.c; do
         clang $FLAGS -std=gnu11 -c "$f" -o "build/obj/$(basename "$f" .c).o" || exit 92
     done
     for f in $SRC/exrbridge.cpp $SRC/svgbridge.cpp; do

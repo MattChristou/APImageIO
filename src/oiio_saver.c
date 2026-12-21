@@ -134,14 +134,6 @@ OiioSaverPnm(int version, GlobalFunc *global, void *vlocal, void *serverData)
     return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "PNM", 3, 8);
 }
 
-XCALL_(int)
-OiioSaverZfile(int version, GlobalFunc *global, void *vlocal, void *serverData)
-{
-    (void)serverData;
-    if (version != LWIMAGESAVER_VERSION) return AFUNC_BADVERSION;
-    /* Zfile: float (depth-oriented format; written from the float buffer). */
-    return oiio_save_impl(global, (LWImageSaverLocal *)vlocal, "Zfile", 4, 32);
-}
 
 /* OpenEXR saver: RGBA half/float with a chosen compression. Compression comes
  * from the per-render command override if set, else the EXR pref; bit depth

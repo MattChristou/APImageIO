@@ -72,7 +72,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(VcpkgDir)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>OpenEXR-3_4.lib;OpenEXRCore-3_4.lib;Imath-3_2.lib;Iex-3_4.lib;IlmThread-3_4.lib;deflatestatic.lib;openjph.0.28.lib;libwebp.lib;libsharpyuv.lib;avif.lib;dav1d.lib;aom.lib;yuv.lib;lunasvg.lib;plutovg.lib;lodepng-c.lib;OpenImageIO.lib;OpenImageIO_Util.lib;libpng16.lib;openjp2.lib;raw_r.lib;jasper.lib;jpeg.lib;lcms2.lib;tiff.lib;zs.lib;zstd.lib;lzma.lib;bz2.lib;OpenColorIO.lib;libexpatMT.lib;pystring.lib;yaml-cpp.lib;minizip-ng.lib;bcrypt.lib;ncrypt.lib;crypt32.lib;psapi.lib;legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>OpenEXR-3_4.lib;OpenEXRCore-3_4.lib;Imath-3_2.lib;Iex-3_4.lib;IlmThread-3_4.lib;deflatestatic.lib;openjph.0.28.lib;libwebp.lib;libsharpyuv.lib;avif.lib;dav1d.lib;aom.lib;yuv.lib;lunasvg.lib;plutovg.lib;lodepng-c.lib;OpenImageIO.lib;OpenImageIO_Util.lib;libpng16.lib;openjp2.lib;raw_r.lib;jasper.lib;jpeg.lib;jxl.lib;jxl_threads.lib;jxl_cms.lib;hwy.lib;brotlidec.lib;brotlienc.lib;brotlicommon.lib;lcms2.lib;tiff.lib;zs.lib;zstd.lib;lzma.lib;bz2.lib;OpenColorIO.lib;libexpatMT.lib;pystring.lib;yaml-cpp.lib;minizip-ng.lib;bcrypt.lib;ncrypt.lib;crypt32.lib;psapi.lib;legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
 
@@ -113,6 +113,8 @@
     <ClCompile Include="src\avif_loader.c" />
     <ClCompile Include="src\avif_saver.c" />
     <ClCompile Include="src\avifbridge.c" />
+    <ClCompile Include="src\jxl_loader.c" />
+    <ClCompile Include="src\jxlbridge.c" />
     <ClCompile Include="src\svg_loader.c" />
     <ClCompile Include="src\svgbridge.cpp" />
     <ClCompile Include="src\png_loader.c" />
@@ -133,6 +135,7 @@
     <ClInclude Include="src\exrbridge.h" />
     <ClInclude Include="src\webpbridge.h" />
     <ClInclude Include="src\avifbridge.h" />
+    <ClInclude Include="src\jxlbridge.h" />
     <ClInclude Include="src\svgbridge.h" />
     <ClInclude Include="src\pngbridge.h" />
     <ClInclude Include="src\krabridge.h" />

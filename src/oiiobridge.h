@@ -3,7 +3,7 @@
  *
  * Confines all OIIO use to oiiobridge.cpp. The LightWave loader/saver talk
  * only to this header. OIIO covers the formats our dedicated loaders don't:
- * TIFF, DPX, Cineon, PSD, HDR/RGBE, JPEG-2000, Targa, DDS, BMP, SGI, JPEG XL,
+ * TIFF, DPX, Cineon, PSD, HDR/RGBE, JPEG-2000, Targa, DDS, BMP, SGI,
  * camera RAW, etc. 8-bit-native images come back as RGBA8; higher bit depth /
  * float come back as float (HDR-capable).
  */

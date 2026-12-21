@@ -9,6 +9,7 @@
     "libwebp",
     { "name": "libavif", "features": ["dav1d", "aom"] },
     "libyuv",
+    "libjxl",
     "lunasvg",
     "lodepng",
     "minizip-ng",

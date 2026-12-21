@@ -2,9 +2,9 @@
  * oiio_loader.c - LightWave "ImageLoader" server backed by OpenImageIO.
  *
  * Catch-all loader for the formats our dedicated loaders don't cover (TIFF,
- * DPX, Cineon, PSD, HDR, JPEG-2000, Targa, DDS, JPEG XL, camera RAW, ...).
+ * DPX, Cineon, PSD, HDR, JPEG-2000, Targa, DDS, camera RAW, ...).
  * Gated by extension so it never steals files the built-ins or our EXR/WebP/
- * AVIF/PNG16/SVG loaders handle. 8-bit -> RGBA32; higher/float -> RGBAFP.
+ * AVIF/JPEG XL/PNG16/SVG loaders handle. 8-bit -> RGBA32; higher/float -> RGBAFP.
  */
 
 #include <lwserver.h>

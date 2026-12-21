@@ -55,7 +55,8 @@ what you should see. Load them in the Image Editor (or as a texture):
                                    steps (8-bit loading shows bands).
   WebP_Sample.webp                 purple card.
   AVIF_Alpha_Sample.avif           orange card with transparent corners.
-  JXL_Sample.jxl, DPX_Sample.dpx   loaded through OpenImageIO.
+  JXL_Sample.jxl                   teal card, "loaded by APImageIO (libjxl)".
+  DPX_Sample.dpx                   loaded through OpenImageIO.
   SVG_Wide_4to1.svg                2048 x 512, both circles round.
   Krita_Sample.kra,
   OpenRaster_Sample.ora            "Full-size composite - CORRECT" at
@@ -84,14 +85,19 @@ Krita / OpenRaster
 SVG
     Rasterised once at the document's own size (largest side up to 8192
     pixels). It doesn't re-render when you zoom.
+JPEG XL
+    8-bit files load as 8-bit; 16-bit and floating-point files load as
+    floating point. Lossy files arrive in sRGB (linear for floating-point
+    files); lossless files keep the colour space they were saved in. An
+    animated file loads its first frame.
 OpenImageIO formats
-    .tif .tiff .dpx .cin .psd .hdr .jp2 .j2k .jxl .dds .sgi .rla .pic .tx
+    .tif .tiff .dpx .cin .psd .hdr .jp2 .j2k .dds .sgi .rla .pic .tx
     .fits .ico .pnm/.ppm/.pgm .zfile .iff (Maya IFF) and camera RAW (.cr2
     .cr3 .nef .arw .dng .raf .orf .rw2 and more).
 
-COLOUR SPACE: 16-bit PNG, high-bit-depth AVIF and some OpenImageIO files
-arrive as floating point. If one looks too bright or washed out, set its
-colour space to sRGB in the Image Editor.
+COLOUR SPACE: 16-bit PNG, high-bit-depth AVIF and JPEG XL, and some
+OpenImageIO files arrive as floating point. If one looks too bright or washed
+out, set its colour space to sRGB in the Image Editor.
 
 If a file can't be read, the reason appears on Layout's message line (for
 example "OpenEXR: can't load shot.exr - ...").
@@ -119,7 +125,7 @@ Pick the format in Render Properties > Output as the image type:
   OpenEXR (APImageIO)       compression and half/full float come from
                             Preferences (see below)
   OIIO TIFF 16-bit, OIIO TIFF float, OIIO DPX, OIIO HDR (Radiance),
-  OIIO FITS, OIIO IFF (Maya), OIIO PNM/PPM, OIIO ICO, OIIO Zfile
+  OIIO FITS, OIIO IFF (Maya), OIIO PNM/PPM, OIIO ICO
 
 
 MULTILAYER EXR (all render buffers in one file)
@@ -175,9 +181,8 @@ KNOWN LIMITATIONS
 -----------------
 - Folder or file names with non-English characters (e.g. "Ålesund") have not
   been tested. Please tell us if loading or saving fails in such a folder.
-- The OIIO ICO saver can only write images up to 256 x 256, and the OIIO
-  Zfile saver may refuse colour images. Both are unconfirmed - reports
-  welcome.
+- The OIIO ICO saver can only write images up to 256 x 256 (unconfirmed -
+  reports welcome).
 - In the multilayer EXR, a lossy compression (DWAA/DWAB, PXR24) also applies
   to data buffers such as depth and positions. Use ZIP or PIZ if you need
   those exact.

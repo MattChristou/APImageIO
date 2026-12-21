@@ -4,6 +4,8 @@
      - exrbridge: layer choice, no-RGB files, display window, no leak on throw
      - svgbridge: aspect-preserving size clamp
      - crypto_encode: Cryptomatte metadata key
+     - jxlbridge: JPEG XL decode of files libjxl encodes here (8/16-bit,
+       float, grey, alpha, lossy, colour conversion, bad files)
    Test files come from mk_kra.py / mk_exr.py (run_tests.bat runs them).
    Exit code = number of failed checks. */
 #ifdef _WIN32
@@ -21,9 +23,15 @@
 #include "krabridge.h"
 #include "crypto_encode.h"
 #include "exr_session.h"
+#include "jxlbridge.h"
 #include "ap_platform.h"   /* AP_PATH_SEP */
 
+#define JXL_CMS_STATIC_DEFINE
+#include <jxl/encode.h>
+#include <jxl/cms.h>
+
 #define D(f) "data/" f
+#define B(f) "build/" f   /* generated at run time */
 
 static int g_fail = 0, g_pass = 0;
 #define CHECK(cond, ...) do { if (cond) { g_pass++; printf("  PASS  "); } \
@@ -83,6 +91,218 @@ static void kra_reject(const char *f, int expect_claim, const char *errpart)
                "%-24s BADFILE \"%s\"", f, err);
 }
 
+static size_t private_bytes(void);
+
+/* ------------------------------------------------------------------ JXL */
+
+static FILE *open_wb(const char *f)
+{
+#ifdef _WIN32
+    wchar_t w[512];
+    if (MultiByteToWideChar(CP_UTF8, 0, f, -1, w, 512) > 0) return _wfopen(w, L"wb");
+#endif
+    return fopen(f, "wb");
+}
+
+/* Encode `pix` (nch = 1 grey, 2 grey+alpha, 3 RGB, 4 RGBA) to a JPEG XL file.
+   bits/expbits as in JxlBasicInfo; distance 0 = lossless. Returns bytes written. */
+static size_t jx_write(const char *f, const void *pix, int w, int h, int nch, JxlDataType type,
+                       int bits, int expbits, float distance, int linear)
+{
+    JxlEncoder *e = JxlEncoderCreate(NULL);
+    JxlBasicInfo bi; JxlColorEncoding ce; JxlEncoderFrameSettings *fs;
+    JxlPixelFormat pf; size_t elem, cap = 1 << 16, used = 0, avail; uint8_t *buf, *next;
+    JxlEncoderStatus st; int alpha = (nch == 2 || nch == 4), gray = nch < 3;
+    FILE *fp;
+
+    pf.num_channels = (uint32_t)nch; pf.data_type = type; pf.endianness = JXL_NATIVE_ENDIAN; pf.align = 0;
+    elem = type == JXL_TYPE_FLOAT ? 4 : type == JXL_TYPE_UINT16 ? 2 : 1;
+    JxlEncoderSetCms(e, *JxlGetDefaultCms());
+    JxlEncoderInitBasicInfo(&bi);
+    bi.xsize = (uint32_t)w; bi.ysize = (uint32_t)h;
+    bi.bits_per_sample = (uint32_t)bits; bi.exponent_bits_per_sample = (uint32_t)expbits;
+    bi.num_color_channels = gray ? 1 : 3;
+    bi.num_extra_channels = alpha ? 1 : 0;
+    bi.alpha_bits = alpha ? (uint32_t)bits : 0; bi.alpha_exponent_bits = alpha ? (uint32_t)expbits : 0;
+    bi.uses_original_profile = distance == 0.0f ? JXL_TRUE : JXL_FALSE;
+    if (JxlEncoderSetBasicInfo(e, &bi) != JXL_ENC_SUCCESS) { JxlEncoderDestroy(e); return 0; }
+    if (linear) JxlColorEncodingSetToLinearSRGB(&ce, gray ? JXL_TRUE : JXL_FALSE);
+    else        JxlColorEncodingSetToSRGB(&ce, gray ? JXL_TRUE : JXL_FALSE);
+    JxlEncoderSetColorEncoding(e, &ce);
+    fs = JxlEncoderFrameSettingsCreate(e, NULL);
+    if (distance == 0.0f) JxlEncoderSetFrameLossless(fs, JXL_TRUE);
+    else                  JxlEncoderSetFrameDistance(fs, distance);
+    if (JxlEncoderAddImageFrame(fs, &pf, pix, (size_t)w * h * nch * elem) != JXL_ENC_SUCCESS) {
+        JxlEncoderDestroy(e); return 0;
+    }
+    JxlEncoderCloseInput(e);
+    buf = (uint8_t *)malloc(cap);
+    for (;;) {
+        next = buf + used; avail = cap - used;
+        st = JxlEncoderProcessOutput(e, &next, &avail);
+        used = (size_t)(next - buf);
+        if (st != JXL_ENC_NEED_MORE_OUTPUT) break;
+        cap *= 2; buf = (uint8_t *)realloc(buf, cap);
+    }
+    JxlEncoderDestroy(e);
+    if (st != JXL_ENC_SUCCESS) { free(buf); return 0; }
+    fp = open_wb(f);
+    if (fp) { fwrite(buf, 1, used, fp); fclose(fp); } else used = 0;
+    free(buf);
+    return used;
+}
+
+static void jx_write_bytes(const char *f, const void *b, size_t n)
+{
+    FILE *fp = open_wb(f);
+    if (fp) { fwrite(b, 1, n, fp); fclose(fp); }
+}
+
+static int jx_load(const char *f, JxlImage *im, char *err)
+{
+    memset(im, 0, sizeof *im); err[0] = 0;
+    return jxlbridge_load(f, im, err, 256);
+}
+
+static void jxl_tests(void)
+{
+    enum { W = 48, H = 32, N = W * H };
+    static unsigned char rgba8[N * 4], rgb8[N * 3], g8[N], ga8[N * 2];
+    static unsigned short rgb16[N * 3];
+    static float rgbf[N * 3];
+    JxlImage im; char err[256]; size_t i, bad, n; int x, y;
+    unsigned char *file;
+
+    for (y = 0; y < H; ++y) for (x = 0; x < W; ++x) {
+        i = (size_t)y * W + x;
+        rgba8[i*4+0] = rgb8[i*3+0] = (unsigned char)(x * 5);
+        rgba8[i*4+1] = rgb8[i*3+1] = (unsigned char)(y * 7);
+        rgba8[i*4+2] = rgb8[i*3+2] = (unsigned char)((x * y) & 255);
+        rgba8[i*4+3] = (unsigned char)(255 - x * 3);
+        g8[i] = ga8[i*2] = (unsigned char)(x * 5 + y);
+        ga8[i*2+1] = (unsigned char)(y * 8);
+        rgb16[i*3+0] = (unsigned short)(x * 1361); rgb16[i*3+1] = (unsigned short)(y * 2029);
+        rgb16[i*3+2] = (unsigned short)(65535 - x * 1000);
+        rgbf[i*3+0] = x * 0.1f; rgbf[i*3+1] = y * 0.25f - 2.0f; rgbf[i*3+2] = 0.5f;
+    }
+
+    printf("[JXL] JPEG XL loader\n");
+    jx_write(B("jx_rgba8.jxl"), rgba8, W, H, 4, JXL_TYPE_UINT8, 8, 0, 0.0f, 0);
+    CHECK(jxlbridge_is_jxl(B("jx_rgba8.jxl")) && jx_load(B("jx_rgba8.jxl"), &im, err) && im.width == W &&
+          im.height == H && im.has_alpha && !im.is_float && memcmp(im.rgba8, rgba8, sizeof rgba8) == 0,
+          "RGBA 8-bit lossless -> RGBA8, pixels %s (%s)", im.rgba8 && memcmp(im.rgba8, rgba8, sizeof rgba8) == 0 ? "exact" : "DIFFER", err);
+    jxlbridge_free(&im);
+
+    jx_write(B("jx_rgb8.jxl"), rgb8, W, H, 3, JXL_TYPE_UINT8, 8, 0, 0.0f, 0);
+    bad = 0;
+    if (jx_load(B("jx_rgb8.jxl"), &im, err))
+        for (i = 0; i < N; ++i)
+            if (memcmp(im.rgba8 + i * 4, rgb8 + i * 3, 3) || im.rgba8[i * 4 + 3] != 255) bad++;
+    CHECK(im.rgba8 && !im.has_alpha && bad == 0, "RGB 8-bit lossless -> opaque RGBA8, %zu wrong pixels (%s)", bad, err);
+    jxlbridge_free(&im);
+
+    jx_write(B("jx_gray8.jxl"), g8, W, H, 1, JXL_TYPE_UINT8, 8, 0, 0.0f, 0);
+    bad = 0;
+    if (jx_load(B("jx_gray8.jxl"), &im, err))
+        for (i = 0; i < N; ++i) {
+            const unsigned char *p = im.rgba8 + i * 4;
+            if (p[0] != g8[i] || p[1] != g8[i] || p[2] != g8[i] || p[3] != 255) bad++;
+        }
+    CHECK(im.rgba8 && !im.has_alpha && bad == 0, "grey 8-bit -> grey RGB, %zu wrong pixels (%s)", bad, err);
+    jxlbridge_free(&im);
+
+    jx_write(B("jx_graya8.jxl"), ga8, W, H, 2, JXL_TYPE_UINT8, 8, 0, 0.0f, 0);
+    bad = 0;
+    if (jx_load(B("jx_graya8.jxl"), &im, err))
+        for (i = 0; i < N; ++i) {
+            const unsigned char *p = im.rgba8 + i * 4;
+            if (p[0] != ga8[i*2] || p[2] != ga8[i*2] || p[3] != ga8[i*2+1]) bad++;
+        }
+    CHECK(im.rgba8 && im.has_alpha && bad == 0, "grey+alpha 8-bit -> RGBA, %zu wrong pixels (%s)", bad, err);
+    jxlbridge_free(&im);
+
+    jx_write(B("jx_rgb16.jxl"), rgb16, W, H, 3, JXL_TYPE_UINT16, 16, 0, 0.0f, 0);
+    bad = 0;
+    if (jx_load(B("jx_rgb16.jxl"), &im, err) && im.is_float)
+        for (i = 0; i < N; ++i) {
+            int c;
+            for (c = 0; c < 3; ++c)
+                if (fabsf(im.rgbaf[i*4+c] - rgb16[i*3+c] / 65535.0f) > 1e-5f) { bad++; break; }
+            if (im.rgbaf[i*4+3] != 1.0f) bad++;
+        }
+    CHECK(im.rgbaf && im.is_float && !im.is_linear && bad == 0,
+          "RGB 16-bit -> float 0..1 sRGB-encoded, %zu wrong pixels (%s)", bad, err);
+    jxlbridge_free(&im);
+
+    jx_write(B("jx_float.jxl"), rgbf, W, H, 3, JXL_TYPE_FLOAT, 32, 8, 0.0f, 1);
+    bad = 0;
+    if (jx_load(B("jx_float.jxl"), &im, err) && im.is_float)
+        for (i = 0; i < N; ++i) {
+            int c;
+            for (c = 0; c < 3; ++c)
+                if (fabsf(im.rgbaf[i*4+c] - rgbf[i*3+c]) > 1e-5f) { bad++; break; }
+        }
+    CHECK(im.rgbaf && im.is_float && im.is_linear && bad == 0,
+          "float linear (values 0..4.7 and below 0) -> linear float, kept, %zu wrong pixels (%s)", bad, err);
+    jxlbridge_free(&im);
+
+    /* 8-bit files tagged linear sRGB. Lossy (XYB): libjxl converts to sRGB,
+       128 -> ~188. Lossless: values kept as stored, reported as linear. */
+    {
+        static unsigned char flat[N * 3];
+        memset(flat, 128, sizeof flat);
+        jx_write(B("jx_linear8_lossy.jxl"), flat, W, H, 3, JXL_TYPE_UINT8, 8, 0, 0.5f, 1);
+        CHECK(jx_load(B("jx_linear8_lossy.jxl"), &im, err) && im.rgba8 && !im.is_linear &&
+              abs(im.rgba8[(N / 2) * 4] - 188) <= 2,
+              "lossy file tagged linear -> converted to sRGB (128 -> %d, want ~188)", im.rgba8 ? im.rgba8[(N / 2) * 4] : -1);
+        jxlbridge_free(&im);
+        jx_write(B("jx_linear8.jxl"), flat, W, H, 3, JXL_TYPE_UINT8, 8, 0, 0.0f, 1);
+        CHECK(jx_load(B("jx_linear8.jxl"), &im, err) && im.rgba8 && im.is_linear && im.rgba8[0] == 128,
+              "lossless file tagged linear -> kept (128 -> %d), reported linear=%d", im.rgba8 ? im.rgba8[0] : -1, im.is_linear);
+        jxlbridge_free(&im);
+    }
+
+    jx_write(B("jx_lossy.jxl"), rgb8, W, H, 3, JXL_TYPE_UINT8, 8, 0, 1.0f, 0);
+    {
+        double sum = 0;
+        if (jx_load(B("jx_lossy.jxl"), &im, err))
+            for (i = 0; i < N; ++i) { int c; for (c = 0; c < 3; ++c) sum += abs(im.rgba8[i*4+c] - rgb8[i*3+c]); }
+        /* The test pattern has a hard sawtooth in blue, so distance 1 blurs it a little. */
+        CHECK(im.rgba8 && !im.is_linear && sum / (N * 3.0) < 6.0,
+              "lossy (XYB) 8-bit -> close to the source (mean error %.2f / 255)", sum / (N * 3.0));
+        jxlbridge_free(&im);
+    }
+
+    /* Recognition and failures. */
+    file = slurp(B("jx_rgba8.jxl"), &n);
+    jx_write_bytes(B("jx_noext.bin"), file, n);
+    CHECK(jxlbridge_is_jxl(B("jx_noext.bin")) && jx_load(B("jx_noext.bin"), &im, err),
+          "no .jxl extension -> recognised by signature");
+    jxlbridge_free(&im);
+    jx_write_bytes(B("jx_cut.jxl"), file, n / 2);
+    CHECK(!jx_load(B("jx_cut.jxl"), &im, err) && strstr(err, "cut short") && !im.rgba8,
+          "truncated file -> error '%s'", err);
+    jxlbridge_free(&im);
+    jx_write_bytes(B("jx_fake.jxl"), "this is not a picture", 21);
+    CHECK(jxlbridge_is_jxl(B("jx_fake.jxl")) && !jx_load(B("jx_fake.jxl"), &im, err) && strstr(err, "not a JPEG XL"),
+          ".jxl that is not JPEG XL -> claimed, error '%s'", err);
+    jxlbridge_free(&im);
+    CHECK(!jxlbridge_is_jxl(D("plain_rgba.exr")) && !jxlbridge_is_jxl(D("missing.jxx")),
+          "EXR / missing file not claimed");
+    jx_write_bytes(B("jx_\xc3\xbcnicode.jxl"), file, n);
+    CHECK(jx_load(B("jx_\xc3\xbcnicode.jxl"), &im, err) && im.width == W, "UTF-8 file name loads (%s)", err);
+    jxlbridge_free(&im);
+    {
+        size_t before, after; int k, ok = 1;
+        before = private_bytes();
+        for (k = 0; k < 200; ++k) { if (jx_load(B("jx_cut.jxl"), &im, err)) ok = 0; jxlbridge_free(&im); }
+        after = private_bytes();
+        CHECK(ok && after < before + 16u * 1024 * 1024, "200 failed loads: memory grew %.1f MB",
+              ((double)after - (double)before) / (1024.0 * 1024.0));
+    }
+    free(file);
+}
+
 /* ------------------------------------------------------------------ EXR */
 
 static const float *px(const ExrImage *im, int x, int y) { return im->rgba + ((size_t)y * im->width + x) * 4; }
@@ -127,6 +347,8 @@ int main(void)
     kra_reject(D("k_empty.kra"),     0, "");
     kra_reject(D("k_zipnotkra.zip"), 0, "");
     kra_reject(D("missing.kra"),     0, "");
+
+    jxl_tests();
 
     printf("[EXR] layer choice\n");
     CHECK(load(D("blender_ao_combined.exr"), &im, err) && approx(px(&im, 5, 5)[0], 0.5f) && im.has_alpha,

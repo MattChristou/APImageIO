@@ -34,7 +34,7 @@ WARN="-Wall -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable \
 
 C_SRC="src/apimageio_module.c src/ap_prefs.c src/ap_report.c src/load_image_cmd.c
        third_party/apprefs/apprefs.c third_party/lwf/src/lwf_imageio.c src/exr_loader.c src/webp_loader.c src/webp_saver.c
-       src/webpbridge.c src/avif_loader.c src/avif_saver.c src/avifbridge.c src/svg_loader.c
+       src/webpbridge.c src/avif_loader.c src/avif_saver.c src/avifbridge.c src/jxl_loader.c src/jxlbridge.c src/svg_loader.c
        src/png_loader.c src/pngbridge.c src/kra_loader.c src/krabridge.c src/oiio_loader.c
        src/oiio_saver.c src/exr_session.c src/exr_multilayer.c src/crypto_encode.c
        src/crypto_accum.c src/crypto_matte.c"

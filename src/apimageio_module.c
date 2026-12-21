@@ -28,6 +28,7 @@ extern int AvifLoader(int, GlobalFunc *, void *, void *);         /* avif_loader
 extern int AvifSaverLossless(int, GlobalFunc *, void *, void *);  /* avif_saver.c */
 extern int AvifSaverQ90(int, GlobalFunc *, void *, void *);       /* avif_saver.c */
 extern int AvifSaverQ60(int, GlobalFunc *, void *, void *);       /* avif_saver.c */
+extern int JxlLoader(int, GlobalFunc *, void *, void *);          /* jxl_loader.c */
 extern int SvgLoader(int, GlobalFunc *, void *, void *);          /* svg_loader.c */
 extern int PngLoader(int, GlobalFunc *, void *, void *);          /* png_loader.c (16-bit only) */
 extern int KraLoader(int, GlobalFunc *, void *, void *);          /* kra_loader.c (Krita .kra / OpenRaster .ora) */
@@ -40,7 +41,6 @@ extern int OiioSaverFits(int, GlobalFunc *, void *, void *);      /* oiio_saver.
 extern int OiioSaverIco(int, GlobalFunc *, void *, void *);       /* oiio_saver.c */
 extern int OiioSaverIff(int, GlobalFunc *, void *, void *);       /* oiio_saver.c */
 extern int OiioSaverPnm(int, GlobalFunc *, void *, void *);       /* oiio_saver.c */
-extern int OiioSaverZfile(int, GlobalFunc *, void *, void *);     /* oiio_saver.c */
 extern int OiioSaverExr(int, GlobalFunc *, void *, void *);       /* oiio_saver.c (EXR + compression) */
 extern int ApExrCompressionCmd(int, GlobalFunc *, void *, void *);/* oiio_saver.c (LayoutGeneric command) */
 extern int ApExrBitDepthCmd(int, GlobalFunc *, void *, void *);   /* oiio_saver.c (LayoutGeneric command) */
@@ -96,6 +96,12 @@ static ServerTagInfo AvifLoaderTags[] = {
     { NULL, 0 }
 };
 
+static ServerTagInfo JxlLoaderTags[] = {
+    { "JPEG XL", SRVTAG_USERNAME | LANGID_USENGLISH },
+    { "JPEG XL", SRVTAG_DESCRIPTION | LANGID_USENGLISH },
+    { NULL, 0 }
+};
+
 static ServerTagInfo AvifSaverLosslessTags[] = {
     { "AVIF Lossless", SRVTAG_USERNAME | LANGID_USENGLISH },
     { NULL, 0 }
@@ -127,7 +133,6 @@ static ServerTagInfo OiioSaverFitsTags[]  = { { "OIIO FITS (float)", SRVTAG_USER
 static ServerTagInfo OiioSaverIcoTags[]   = { { "OIIO ICO", SRVTAG_USERNAME | LANGID_USENGLISH }, { NULL, 0 } };
 static ServerTagInfo OiioSaverIffTags[]   = { { "OIIO IFF (Maya)", SRVTAG_USERNAME | LANGID_USENGLISH }, { NULL, 0 } };
 static ServerTagInfo OiioSaverPnmTags[]   = { { "OIIO PNM/PPM", SRVTAG_USERNAME | LANGID_USENGLISH }, { NULL, 0 } };
-static ServerTagInfo OiioSaverZfileTags[] = { { "OIIO Zfile", SRVTAG_USERNAME | LANGID_USENGLISH }, { NULL, 0 } };
 
 static ServerTagInfo OiioSaverTiff16Tags[] = {
     { "OIIO TIFF 16-bit", SRVTAG_USERNAME | LANGID_USENGLISH },
@@ -247,7 +252,8 @@ static ServerRecord ServerDesc[] = {
     { LWIMAGESAVER_CLASS,  "AP_AVIF_lossless(.avif)",   (ActivateFunc *)AvifSaverLossless, AvifSaverLosslessTags },
     { LWIMAGESAVER_CLASS,  "AP_AVIF_q90(.avif)",        (ActivateFunc *)AvifSaverQ90,      AvifSaverQ90Tags },
     { LWIMAGESAVER_CLASS,  "AP_AVIF_q60(.avif)",        (ActivateFunc *)AvifSaverQ60,      AvifSaverQ60Tags },
-    { LWIMAGELOADER_CLASS, "AP_SVG",                    (ActivateFunc *)SvgLoader,         SvgLoaderTags },
+    { LWIMAGELOADER_CLASS, "AP_JXL",                    (ActivateFunc *)JxlLoader,         JxlLoaderTags },
+    { LWIMAGELOADER_CLASS, "AP_SVG",                   (ActivateFunc *)SvgLoader,         SvgLoaderTags },
     { LWIMAGELOADER_CLASS, "AP_PNG16",                  (ActivateFunc *)PngLoader,         PngLoaderTags },
     { LWIMAGELOADER_CLASS, "AP_KRA",                    (ActivateFunc *)KraLoader,         KraLoaderTags },
     { LWIMAGELOADER_CLASS, "AP_OIIO",                   (ActivateFunc *)OiioLoader,        OiioLoaderTags },
@@ -259,7 +265,6 @@ static ServerRecord ServerDesc[] = {
     { LWIMAGESAVER_CLASS,  "AP_ICO(.ico)",              (ActivateFunc *)OiioSaverIco,      OiioSaverIcoTags },
     { LWIMAGESAVER_CLASS,  "AP_IFF(.iff)",              (ActivateFunc *)OiioSaverIff,      OiioSaverIffTags },
     { LWIMAGESAVER_CLASS,  "AP_PNM(.ppm)",              (ActivateFunc *)OiioSaverPnm,      OiioSaverPnmTags },
-    { LWIMAGESAVER_CLASS,  "AP_Zfile(.zfile)",          (ActivateFunc *)OiioSaverZfile,    OiioSaverZfileTags },
     { LWIMAGESAVER_CLASS,  "AP_OpenEXR(.exr)",          (ActivateFunc *)OiioSaverExr,      OiioSaverExrTags },
     { LWLAYOUTGENERIC_CLASS, "APImageIO_EXRCompression",(ActivateFunc *)ApExrCompressionCmd, ApExrCompressionTags },
     { LWLAYOUTGENERIC_CLASS, "APImageIO_EXRBitDepth",   (ActivateFunc *)ApExrBitDepthCmd,   ApExrBitDepthTags },

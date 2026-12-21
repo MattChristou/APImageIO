@@ -92,7 +92,7 @@ magick("-size", "1024x512", "xc:none", "-fill", "#d07020", "-draw", "roundrectan
        "-fill", "white", "-font", "Arial", "-pointsize", "40", "-gravity", "center",
        "-annotate", "+0+0", "AVIF with alpha\nCorners should be transparent", t("avif.png"))
 magick(t("avif.png"), "-quality", "80", o("AVIF_Alpha_Sample.avif"))
-card(t("jxl.png"), 1024, 512, "#2f6f6f", ["JPEG XL", "loaded through OpenImageIO"])
+card(t("jxl.png"), 1024, 512, "#2f6f6f", ["JPEG XL", "loaded by APImageIO (libjxl)"])
 magick(t("jxl.png"), "-quality", "90", o("JXL_Sample.jxl"))
 card(t("dpx.png"), 1024, 512, "#5f5f1f", ["DPX (10-bit)", "loaded through OpenImageIO"])
 magick(t("dpx.png"), "-depth", "10", o("DPX_Sample.dpx"))

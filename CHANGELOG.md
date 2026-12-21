@@ -12,6 +12,23 @@ All notable changes to APImageIO are recorded here.
   Only `_mod_descrip` is exported, so the bundled OIIO/OCIO/OpenEXR stay private.
   CI (`.github/workflows/build.yml`) builds it, dlopens it, and runs the regression
   harness (`tests/run_tests.sh`). Not yet tested in LightWave on a Mac.
+- **JPEG XL loader** (`AP_JXL`, `src/jxl_loader.c` + `src/jxlbridge.c`, libjxl 0.11).
+  `.jxl` files were listed as supported but nothing could read them: the vcpkg
+  OpenImageIO build had silently left its JPEG XL reader out (the port deletes
+  `FindJXL.cmake`, so CMake never found libjxl). The new loader uses libjxl directly,
+  so the shared OpenImageIO library other plug-ins link stays as it is. 8-bit files
+  load as 8-bit, deeper and float files as float; grey is expanded, alpha is
+  straight, the file's orientation is applied, an animation gives its first frame.
+  Lossy files arrive in sRGB (linear sRGB for float files); lossless files keep their
+  own colour space, because libjxl 0.11 does not convert them. Recognised by the
+  `.jxl` extension or the JPEG XL signature; short, damaged and non-JPEG XL files give
+  a reason on the message line. The regression harness encodes 8/16-bit, float, grey,
+  alpha and lossy files with libjxl and checks the decoded pixels (15 checks).
+  `JXL_Sample.jxl` now says "loaded by APImageIO (libjxl)".
+
+### Removed
+- **Zfile saver** (`AP_Zfile`). It could never save: OpenImageIO's Zfile writer takes
+  one channel and LightWave hands savers colour images. Loading `.zfile` is unchanged.
 
 ### Changed
 - OS services go through `src/ap_platform.h` (path tests, temp folder, mutex,
@@ -25,7 +42,7 @@ All notable changes to APImageIO are recorded here.
   Checked in Layout on Windows 2026-12-20.
 
 ### Fixed
-- **TIFF, DPX, HDR, FITS, ICO, IFF, PNM, Zfile and OpenEXR savers say why a save failed**, for
+- **TIFF, DPX, HDR, FITS, ICO, IFF, PNM and OpenEXR savers say why a save failed**, for
   example "TIFF: can't save shot.tif - Could not open ...". They failed without a message. Checked in Layout.
 
 ## [0.4.0-beta.1] - 2026-10-12
